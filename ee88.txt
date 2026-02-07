@@ -1,0 +1,143 @@
+<?php
+require_once 'db.php';
+
+/*
+ webhook_digitalis.php
+ - Table transactions :
+   id (INT, PK)
+   transaction_id_text (STRING, UNIQUE)
+   transaction_id_ext (STRING)
+   statut (STRING)
+*/
+
+// ==================
+// 1. Lecture payload
+// ==================
+$body = file_get_contents('php://input');
+$payload = json_decode($body, true);
+
+// Logs (à restreindre en prod)
+file_put_contents(
+    __DIR__ . '/digitalis_webhook.log',
+    date('c') . " - Webhook: " . $body . PHP_EOL,
+    FILE_APPEND
+);
+
+if (!$payload) {
+    http_response_code(400);
+    exit('Invalid payload');
+}
+
+// ==================
+// 2. Vérification signature
+// ==================
+$signature = $_SERVER['HTTP_X_DIGITALISPAY_SIGNATURE'] ?? '';
+
+if (file_exists(__DIR__ . '/config.php')) {
+    require_once __DIR__ . '/config.php';
+    $WEBHOOK_SECRET = defined('DIGITALIS_WEBHOOK_SECRET')
+        ? DIGITALIS_WEBHOOK_SECRET
+        : 'YOUR_DIGITALIS_WEBHOOK_SECRET';
+} else {
+    $WEBHOOK_SECRET = 'YOUR_DIGITALIS_WEBHOOK_SECRET';
+}
+
+$expectedSignature = hash_hmac('sha256', $body, $WEBHOOK_SECRET);
+
+if (!hash_equals($expectedSignature, $signature)) {
+    http_response_code(401);
+    exit('Invalid signature');
+}
+
+// ==================
+// 3. Extraction données
+// ==================
+$event = $payload['event'] ?? null;
+$data  = $payload['data'] ?? null;
+
+if (!$event || !$data) {
+    http_response_code(400);
+    exit('Invalid event format');
+}
+
+$digitalis_tx_id    = $data['id'] ?? null;          // ID Digitalis
+$status             = $data['status'] ?? null;      // success / failed
+$transaction_text   = $data['reference'] ?? null;   // TON ID
+
+if (!$transaction_text || !$status) {
+    http_response_code(400);
+    exit('Missing transaction reference');
+}
+
+// ==================
+// 4. Recherche transaction (CLÉ MAÎTRE)
+// ==================
+try {
+    $stmt = $pdo->prepare(
+        'SELECT id, montant, candidat_id, statut
+         FROM transactions
+         WHERE transaction_id_text = ?'
+    );
+    $stmt->execute([$transaction_text]);
+    $tx = $stmt->fetch();
+
+    if (!$tx) {
+        http_response_code(200);
+        echo 'OK - Transaction not found';
+        exit;
+    }
+
+    // ==================
+    // 5. Idempotence (ANTI DOUBLE VOTE)
+    // ==================
+    if ($tx['statut'] === 'success') {
+        http_response_code(200);
+        echo 'OK - Already processed';
+        exit;
+    }
+
+    $transaction_id = (int)$tx['id'];
+
+    // ==================
+    // 6. Mise à jour transaction
+    // ==================
+    $stmt = $pdo->prepare(
+        'UPDATE transactions
+         SET statut = ?, transaction_id_ext = ?
+         WHERE id = ?'
+    );
+    $stmt->execute([
+        $status,
+        $digitalis_tx_id,
+        $transaction_id
+    ]);
+
+    // ==================
+    // 7. Paiement réussi → votes
+    // ==================
+    if ($event === 'payment.success' && $status === 'success') {
+
+        $montant     = (int)$tx['montant'];
+        $candidat_id = (int)$tx['candidat_id'];
+
+        // 1 vote = 100 XAF
+        $nombre_votes = intdiv($montant, 100);
+
+        if ($nombre_votes > 0) {
+
+            $stmt = $pdo->prepare(
+                'UPDATE candidats
+                 SET vote_count = vote_count + ?
+                 WHERE id = ?'
+            );
+            $stmt->execute([$nombre_votes, $candidat_id]);
+        }
+    }
+
+    http_response_code(200);
+    echo 'OK';
+
+} catch (Exception $e) {
+    http_response_code(500);
+    echo 'Server error';
+}

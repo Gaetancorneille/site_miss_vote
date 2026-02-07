@@ -1,0 +1,15 @@
+# Configuration sensible - Ne jamais commiter
+config.php
+
+# Logs
+*.log
+nkwapay_*.log
+
+# Fichiers temporaires
+*.tmp
+*.bak
+*~
+
+# Fichiers de test (optionnel - à décommenter si nécessaire)
+# test_*.php
+

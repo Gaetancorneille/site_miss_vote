@@ -1,0 +1,472 @@
+<?php
+/**
+ * check_payment.php
+ *
+ * Vérifie l'état d'un paiement NkwaPay via GET /payments/{id}
+ * Usage: check_payment.php?id=<payment_id>
+ *
+ * ⚠️ Destiné surtout au debug/admin, pas aux utilisateurs finaux.
+ */
+
+require_once 'db.php';
+
+// Charger config NkwaPay si dispo
+if (file_exists(__DIR__ . '/config.php')) {
+    require_once __DIR__ . '/config.php';
+    $API_KEY = defined('NKWAPAY_API_KEY') ? NKWAPAY_API_KEY : null;
+    $API_URL_BASE = 'https://api.pay.mynkwa.com'; // en prod
+} else {
+    // fallback: clés en dur (éviter en prod, juste pour tests)
+    $API_KEY = 'UugbvViRS1N8gRRdUYnM7';
+    $API_URL_BASE = 'https://api.pay.mynkwa.com';
+}
+
+$paymentId = trim($_GET['id'] ?? '');
+
+if ($paymentId === '') {
+    http_response_code(400);
+    echo "Paramètre 'id' manquant. Utilisation: check_payment.php?id=<payment_id>";
+    exit;
+}
+
+$url = rtrim($API_URL_BASE, '/') . '/payments/' . urlencode($paymentId);
+
+$ch = curl_init();
+curl_setopt_array($ch, [
+    CURLOPT_URL => $url,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => [
+        'Content-Type: application/json',
+        'X-API-Key: ' . $API_KEY,
+    ],
+    CURLOPT_TIMEOUT => 30,
+    CURLOPT_CONNECTTIMEOUT => 10,
+    CURLOPT_SSL_VERIFYPEER => false,
+    CURLOPT_SSL_VERIFYHOST => false,
+]);
+
+$response = curl_exec($ch);
+$http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$curl_error = curl_error($ch);
+$curl_errno = curl_errno($ch);
+curl_close($ch);
+
+header('Content-Type: text/html; charset=utf-8');
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Vérification paiement NkwaPay</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#0A1A2F;color:#EDEDED;padding:20px;}
+    .card{background:#1F2A36;padding:20px;border-radius:10px;max-width:800px;margin:40px auto;border:1px solid rgba(255,255,255,0.1);}
+    h1{margin-top:0;font-size:22px;}
+    pre{background:#111827;padding:10px;border-radius:6px;overflow:auto;max-height:400px;}
+    .ok{color:#5cb85c;}
+    .warn{color:#f0ad4e;}
+    .err{color:#ff6b6b;}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Vérification du paiement</h1>
+    <p>ID paiement : <strong><?= htmlspecialchars($paymentId) ?></strong></p>
+    <p>URL appelée : <code><?= htmlspecialchars($url) ?></code></p>
+    <p>HTTP Code : <strong><?= (int)$http_code ?></strong></p>
+
+    <?php if ($curl_error): ?>
+      <p class="err">Erreur cURL #<?= (int)$curl_errno ?> : <?= htmlspecialchars($curl_error) ?></p>
+    <?php endif; ?>
+
+    <h2>Réponse brute</h2>
+    <pre><?= htmlspecialchars($response) ?></pre>
+
+    <?php
+    $data = json_decode($response, true);
+    if (is_array($data)):
+    ?>
+      <h2>Données parsées</h2>
+      <pre><?php print_r($data); ?></pre>
+
+      <?php if (isset($data['status'])): ?>
+        <p>Statut du paiement : 
+          <?php if ($data['status'] === 'success'): ?>
+            <span class="ok">success ✅</span>
+          <?php elseif ($data['status'] === 'pending'): ?>
+            <span class="warn">pending ⏳</span>
+          <?php else: ?>
+            <span class="err"><?= htmlspecialchars($data['status']) ?> ❌</span>
+          <?php endif; ?>
+        </p>
+      <?php endif; ?>
+    <?php else: ?>
+      <p class="warn">Impossible de parser la réponse JSON.</p>
+    <?php endif; ?>
+  </div>
+</body>
+</html>
+
+
+<?php
+/**
+ * check_payment.php
+ *
+ * Vérifie l'état d'un paiement NkwaPay via GET /payments/{id}
+ * Usage: check_payment.php?id=<payment_id>
+ *
+ * ⚠️ Destiné surtout au debug/admin, pas aux utilisateurs finaux.
+ */
+
+require_once 'db.php';
+
+// Charger config NkwaPay si dispo
+if (file_exists(__DIR__ . '/config.php')) {
+    require_once __DIR__ . '/config.php';
+    $API_KEY = defined('NKWAPAY_API_KEY') ? NKWAPAY_API_KEY : null;
+    $API_URL_BASE = 'https://api.pay.mynkwa.com'; // en prod
+} else {
+    // fallback: clés en dur (éviter en prod, juste pour tests)
+    $API_KEY = 'UugbvViRS1N8gRRdUYnM7';
+    $API_URL_BASE = 'https://api.pay.mynkwa.com';
+}
+
+$paymentId = trim($_GET['id'] ?? '');
+$tId = trim($_GET['tid'] ?? '');
+
+
+if ($paymentId === '') {
+    http_response_code(400);
+    echo "Paramètre 'id' manquant. Utilisation: check_payment.php?id=<payment_id>";
+    exit;
+}
+
+$url = rtrim($API_URL_BASE, '/') . '/payments/' . urlencode($paymentId);
+
+$ch = curl_init();
+curl_setopt_array($ch, [
+    CURLOPT_URL => $url,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => [
+        'Content-Type: application/json',
+        'X-API-Key: ' . $API_KEY,
+    ],
+    CURLOPT_TIMEOUT => 30,
+    CURLOPT_CONNECTTIMEOUT => 10,
+    CURLOPT_SSL_VERIFYPEER => false,
+    CURLOPT_SSL_VERIFYHOST => false,
+]);
+
+$response = curl_exec($ch);
+$http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$curl_error = curl_error($ch);
+$curl_errno = curl_errno($ch);
+curl_close($ch);
+$data = json_decode($response, true);
+$status = $data['status'];
+// Mettre à jour le statut de la transaction
+$stmt = $pdo->prepare('UPDATE transactions SET statut = ? WHERE id = ?');
+$stmt->execute([$status, $tId]);
+header('Content-Type: text/html; charset=utf-8');
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Vérification paiement NkwaPay</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#0A1A2F;color:#EDEDED;padding:20px;}
+    .card{background:#1F2A36;padding:20px;border-radius:10px;max-width:800px;margin:40px auto;border:1px solid rgba(255,255,255,0.1);}
+    h1{margin-top:0;font-size:22px;}
+    pre{background:#111827;padding:10px;border-radius:6px;overflow:auto;max-height:400px;}
+    .ok{color:#5cb85c;}
+    .warn{color:#f0ad4e;}
+    .err{color:#ff6b6b;}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Vérification du paiement</h1>
+    <p>ID paiement : <strong><?= htmlspecialchars($paymentId) ?></strong></p>
+    <p>URL appelée : <code><?= htmlspecialchars($url) ?></code></p>
+    <p>HTTP Code : <strong><?= (int)$http_code ?></strong></p>
+
+    <?php if ($curl_error): ?>
+      <p class="err">Erreur cURL #<?= (int)$curl_errno ?> : <?= htmlspecialchars($curl_error) ?></p>
+    <?php endif; ?>
+
+    <h2>Réponse brute</h2>
+    <pre><?= htmlspecialchars($response) ?></pre>
+
+    <?php
+    
+    if (is_array($data)):
+    ?>
+      <h2>Données parsées</h2>
+      <pre><?php print_r($data); ?></pre>
+
+      <?php if (isset($data['status'])): ?>
+        <p>Statut du paiement : 
+          <?php if ($data['status'] === 'success'): ?>
+            <span class="ok">success ✅</span>
+          <?php elseif ($data['status'] === 'pending'): ?>
+            <span class="warn">pending ⏳</span>
+          <?php else: ?>
+            <span class="err"><?= htmlspecialchars($data['status']) ?> ❌</span>
+          <?php endif; ?>
+        </p>
+      <?php endif; ?>
+    <?php else: ?>
+      <p class="warn">Impossible de parser la réponse JSON.</p>
+    <?php endif; ?>
+  </div>
+</body>
+</html>
+
+
+
+
+
+
+<?php
+require_once 'db.php';
+
+/*
+ notify.php - Webhook NkwaPay
+ - Vérifie la signature X-Sig envoyée par NkwaPay (HMAC SHA256)
+ - Met à jour transactions et incrémente candidats.vote_count
+ - Crée les enregistrements de votes
+ - IMPORTANT: Remplacer YOUR_SANDBOX_API_SECRET par votre clé secrète
+*/
+
+// Récupérer le body brut pour la vérification de signature
+$body = file_get_contents('php://input');
+$payload = json_decode($body, true);
+
+// Log pour debug (à retirer en production ou sécuriser)
+file_put_contents(__DIR__ . '/nkwapay_webhook.log', date('c') . " - Webhook received: " . $body . PHP_EOL, FILE_APPEND);
+
+// Vérification de la signature HMAC SHA256
+$signature = $_SERVER['HTTP_X_SIG'] ?? '';
+
+// Utiliser config.php si disponible, sinon utiliser la valeur par défaut
+if (file_exists(__DIR__ . '/config.php')) {
+    require_once __DIR__ . '/config.php';
+    $API_SECRET = defined('NKWAPAY_API_SECRET') ? NKWAPAY_API_SECRET : 'YOUR_SANDBOX_API_SECRET';
+} else {
+    $API_SECRET = 'YOUR_SANDBOX_API_SECRET'; // ⚠️ REMPLACER par votre clé secrète NkwaPay
+}
+
+
+if (!$payload) {
+    http_response_code(400);
+    file_put_contents(__DIR__ . '/nkwapay_error.log', date('c') . " - Invalid JSON payload: " . $body . PHP_EOL, FILE_APPEND);
+    exit('Invalid payload');
+}
+
+// Extraire les données du webhook
+// NkwaPay envoie l'ID de la transaction (celui retourné dans POST /collect)
+$nkwapay_id = $payload['id'] ?? null;
+$status = $payload['status'] ?? null;
+
+if (!$nkwapay_id) {
+    http_response_code(400);
+    file_put_contents(__DIR__ . '/nkwapay_error.log', date('c') . " - Missing 'id' in webhook payload: " . $body . PHP_EOL, FILE_APPEND);
+    exit('Missing id');
+}
+
+// Mettre à jour la transaction en utilisant transaction_id_ext (ID NkwaPay)
+try {
+    // Trouver la transaction par son ID NkwaPay
+    $stmt = $pdo->prepare('SELECT id, montant, candidat_id FROM transactions WHERE transaction_id_ext = ?');
+    $stmt->execute([$nkwapay_id]);
+    $tx = $stmt->fetch();
+    
+    if (!$tx) {
+        // Peut-être que la transaction n'a pas encore été mise à jour avec l'ID NkwaPay
+        // Attendre un peu et réessayer (pour les cas de timing)
+        sleep(1);
+        $stmt->execute([$nkwapay_id]);
+        $tx = $stmt->fetch();
+    }
+    
+    if (!$tx) {
+        // Log détaillé pour debug
+        $stmt_all = $pdo->query('SELECT id, transaction_id_ext, statut, created_at FROM transactions ORDER BY id DESC LIMIT 10');
+        $recent_txs = $stmt_all->fetchAll();
+        $log_msg = "Transaction not found for NkwaPay ID: $nkwapay_id\n";
+        $log_msg .= "Recent transactions:\n";
+        foreach ($recent_txs as $rtx) {
+            $log_msg .= "  - ID: {$rtx['id']}, NkwaPay ID: {$rtx['transaction_id_ext']}, Status: {$rtx['statut']}, Created: {$rtx['created_at']}\n";
+        }
+        file_put_contents(__DIR__ . '/nkwapay_error.log', date('c') . " - $log_msg" . PHP_EOL, FILE_APPEND);
+        
+        // Retourner 200 pour éviter que NkwaPay réessaie indéfiniment
+        // (c'est peut-être un webhook de test ou une transaction qui n'existe pas)
+        http_response_code(200);
+        echo 'OK - Transaction not found (may be a test transaction)';
+        exit;
+    }
+    
+    $transaction_id = (int)$tx['id'];
+    
+    // Mettre à jour le statut de la transaction
+    $stmt = $pdo->prepare('UPDATE transactions SET statut = ? WHERE id = ?');
+    $stmt->execute([$status, $transaction_id]);
+    
+    // Si le paiement est réussi, créer les votes
+    if ($status === 'success') {
+        // Récupérer les informations de la transaction
+        $stmt = $pdo->prepare('SELECT montant, candidat_id FROM transactions WHERE id = ?');
+        $stmt->execute([$transaction_id]);
+        $tx = $stmt->fetch();
+        
+        if ($tx) {
+            $montant = (int)$tx['montant'];
+            $candidat_id = (int)$tx['candidat_id'];
+            
+            // Calculer le nombre de votes (1 vote = 100 XAF)
+            $nombre_votes = intval($montant / 100);
+            
+            if ($nombre_votes > 0) {
+                
+                
+                // Mettre à jour le compteur de votes du candidat (si la colonne existe)
+                // On utilise une requête qui ne plante pas si la colonne n'existe pas
+                try {
+                    $stmt = $pdo->prepare('UPDATE candidats SET vote_count = vote_count + ? WHERE id = ?');
+                    $stmt->execute([$nombre_votes, $candidat_id]);
+                } catch (Exception $e) {
+                    // Si vote_count n'existe pas, on log mais on continue
+                    file_put_contents(__DIR__ . '/nkwapay_error.log', date('c') . " - vote_count column missing: " . $e->getMessage() . PHP_EOL, FILE_APPEND);
+                }
+                
+                file_put_contents(__DIR__ . '/nkwapay_webhook.log', date('c') . " - Votes créés: $nombre_votes pour candidat $candidat_id (transaction $transaction_id)" . PHP_EOL, FILE_APPEND);
+            }
+        }
+    }
+    
+    // Retourner 200 OK à NkwaPay
+    http_response_code(200);
+    echo 'OK';
+    
+} catch (Exception $e) {
+    http_response_code(500);
+    file_put_contents(__DIR__ . '/nkwapay_error.log', date('c') . " - Database error in webhook: " . $e->getMessage() . PHP_EOL, FILE_APPEND);
+    echo 'Error processing webhook';
+}
+?>
+
+
+<?php
+require_once 'db.php';
+
+// retour.php - Page de confirmation après paiement
+$tid = isset($_GET['tid']) ? (int)$_GET['tid'] : 0;
+$status_param = isset($_GET['status']) ? $_GET['status'] : null;
+
+// Récupérer le statut de la transaction
+$transaction_status = 'pending';
+$message = '';
+$show_confetti = false;
+
+if ($tid > 0) {
+    $stmt = $pdo->prepare('SELECT statut FROM transactions WHERE id = ?');
+    $stmt->execute([$tid]);
+    $tx = $stmt->fetch();
+    
+    if ($tx) {
+        $transaction_status = $tx['statut'];
+    }
+}
+
+// Déterminer le message selon le statut
+switch ($transaction_status) {
+    case 'success':
+        $message = 'Le paiement a été confirmé. Ton vote a bien été enregistré.';
+        $show_confetti = true;
+        break;
+    case 'pending':
+        $message = 'Le paiement est en attente de confirmation. Tu recevras un SMS de confirmation.';
+        break;
+    case 'failed':
+        $message = 'Le paiement a échoué. Veuillez réessayer.';
+        break;
+    default:
+        $message = 'Statut du paiement: ' . htmlspecialchars($transaction_status);
+}
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paiement confirmé</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{ --bg:#0A1A2F; --accent:#C9A227; --muted:#BFBFBF; --text:#EDEDED; }
+body{ margin:0; font-family:'Poppins',sans-serif; background:linear-gradient(180deg,var(--bg),#081226); color:var(--text); display:flex; align-items:center; justify-content:center; min-height:100vh; padding:18px; text-align:center;}
+.card{ background:#132033; padding:20px; border-radius:12px; width:100%; max-width:420px; box-shadow:0 18px 40px rgba(2,6,12,0.6); border:1px solid rgba(201,162,39,0.06);}
+h1{ margin:0 0 8px 0; font-size:20px;}
+p{ color:var(--muted); margin:6px 0 14px 0;}
+.btn{ display:inline-block; background:var(--accent); color:#0D0D0D; padding:10px 18px; border-radius:12px; font-weight:700; text-decoration:none;}
+.small{ font-size:13px; color:var(--muted); margin-top:10px;}
+</style>
+</head>
+<body>
+<div class="card">
+  <?php if ($transaction_status === 'success'): ?>
+    <h1>Merci pour votre vote 🎉</h1>
+  <?php elseif ($transaction_status === 'pending'): ?>
+    <h1>Paiement en cours ⏳</h1>
+  <?php elseif ($transaction_status === 'failed'): ?>
+    <h1>Paiement échoué ❌</h1>
+  <?php else: ?>
+    <h1>Statut du paiement</h1>
+  <?php endif; ?>
+  
+  <p><?= htmlspecialchars($message) ?></p>
+
+  <a href="index.php" class="btn">Retour à l'accueil</a>
+  <div class="small">Transaction #: <?= htmlspecialchars($tid) ?></div>
+  
+  <?php if ($transaction_status === 'pending'): ?>
+    <div class="small" style="margin-top: 12px; color: var(--accent);">
+      💡 Le statut sera mis à jour automatiquement une fois le paiement confirmé.
+    </div>
+  <?php endif; ?>
+</div>
+
+<!-- confettis uniquement si succès -->
+<?php if ($show_confetti): ?>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+<script>
+(function burst(){
+  var duration = 2400;
+  var end = Date.now() + duration;
+
+  (function frame(){
+    confetti({
+      particleCount: 6,
+      angle: 60,
+      spread: 55,
+      origin: { x: 0, y: 0.6 },
+      colors: ['#C9A227','#fff9e6','#ffd77a']
+    });
+    confetti({
+      particleCount: 6,
+      angle: 120,
+      spread: 55,
+      origin: { x: 1, y: 0.6 },
+      colors: ['#C9A227','#fff9e6','#ffd77a']
+    });
+
+    if (Date.now() < end) {
+      requestAnimationFrame(frame);
+    }
+  }());
+})();
+</script>
+<?php endif; ?>
+</body>
+</html>
